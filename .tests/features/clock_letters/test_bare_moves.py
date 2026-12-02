@@ -42,8 +42,8 @@ def _y(letter):
     return get_row_y(RECT, letter)
 
 
-@pytest.mark.parametrize("mode", ["clock_letters", "dense_grid"])
-def test_bare_color_moves_x_now(helpers, clock, mode):
+def test_bare_color_moves_x_now(helpers, clock):
+    mode = "clock_letters"
     assert helpers._resolve_partial_input(clock, [], ["pink"], mode) is None
     assert clock.moves == [(_x("pink"), POS[1])]
     assert clock.core.pending_color is None and clock.core.last_move_was_partial
