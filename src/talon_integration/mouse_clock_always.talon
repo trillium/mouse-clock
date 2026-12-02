@@ -12,6 +12,12 @@ tag: user.use_mouse_clock
     user.mouse_clock_activate()
     user.mouse_clock_mode_dense_grid()
 
+^clock dense$:
+    user.mouse_clock_close()
+    sleep(50ms)
+    user.mouse_clock_activate()
+    user.mouse_clock_mode_dense_grid()
+
 key(cmd-ctrl-alt-shift-q):
     user.mouse_clock_toggle()
 
@@ -52,6 +58,22 @@ clock mark <user.text>:
 # Supports full (letter+color), partial (letter-only or color-only), or no targeting
 ^<user.letters_colors>+ clock$:
     user.mouse_clock_activate_with_pending(letters_colors)
+
+# Clock letters layout settings (persist to settings.json, take effect immediately)
+clock letters margin <number>:
+    user.mouse_clock_letters_set_margin(number)
+clock letters margin x <number>:
+    user.mouse_clock_letters_set_margin_x(number)
+clock letters margin y <number>:
+    user.mouse_clock_letters_set_margin_y(number)
+clock letters box <number>:
+    user.mouse_clock_letters_set_box_size(number)
+clock letters font <number>:
+    user.mouse_clock_letters_set_font_size(number)
+clock letters layout reset:
+    user.mouse_clock_letters_reset_layout()
+clock letters layout show:
+    user.mouse_clock_letters_show_layout()
 
 # mouse update screenshot:
 #     user.centroid_update_screenshot()

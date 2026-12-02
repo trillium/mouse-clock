@@ -11,7 +11,7 @@ from talon.canvas import Canvas
 from talon.skia import Path
 from talon.ui import Point2d
 
-from .core.config import get_setting, on_setting_change
+from .core.config import get_setting, set_setting, on_setting_change
 from .rendering.animation import FadeAnimator
 from .rendering.svg_loader import load_svg_paths
 
@@ -19,16 +19,9 @@ mod = Module()
 mod.list("hat_shape", desc="Cursorless hat shape spoken forms")
 mod.tag("clock_ring_showing", desc="Color pie chart is visible")
 
-_POLL_INTERVAL_KEY = "poll_interval_ms"
-_POLL_INTERVAL_DEFAULT = 16
-
 _ctx_tags = Context()
 _canvas = None
 _shape_positions = {}  # {(color_name, shape_spoken_name): (x, y)}
-
-
-def _get_poll_interval():
-    return int(get_setting(_POLL_INTERVAL_KEY, _POLL_INTERVAL_DEFAULT))
 
 
 def _on_fade_update(alpha: int):
@@ -37,7 +30,7 @@ def _on_fade_update(alpha: int):
         _canvas.freeze()
 
 
-_fade = FadeAnimator(on_update=_on_fade_update, frame_interval_ms=_get_poll_interval())
+_fade = FadeAnimator(on_update=_on_fade_update, frame_interval_ms=int(get_setting("poll_interval_ms", 16)))
 _fade.alpha = 255
 
 
@@ -49,7 +42,7 @@ def _on_poll_interval_change(value):
         _show()
 
 
-on_setting_change(_POLL_INTERVAL_KEY, _on_poll_interval_change)
+on_setting_change("poll_interval_ms", _on_poll_interval_change)
 
 SVG_SCALE = 0.75
 _SPACING_STEP = 1
@@ -87,7 +80,6 @@ def _on_draw(c):
     max_dist = first_dist + (num_rings - 1) * ring_gap
 
     # Fade: bg and icon opacity driven by FadeAnimator
-    from .core.config import get_setting
     bg_max = get_setting("clock_ring_fade_bg_max", 0.7)
     bg_min = get_setting("clock_ring_fade_bg_min", 0.1)
     icon_min = get_setting("clock_ring_fade_icon_min", 0.3)
@@ -154,21 +146,16 @@ def _on_draw(c):
 
 
 def _get_ring_spacing():
-    from .core.config import get_setting
     return get_setting("clock_ring_ring_spacing", 0.0)
 
 
 def _set_ring_spacing(value):
-    from .core.config import set_setting
     set_setting("clock_ring_ring_spacing", value, persist=True)
 
 
 def _show():
     global _canvas
     _hide()
-
-    from .core.config import get_setting
-
     screen = ui.main_screen()
     _canvas = Canvas.from_screen(screen)
     _canvas.register("draw", _on_draw)

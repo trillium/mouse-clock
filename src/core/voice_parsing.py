@@ -41,19 +41,26 @@ def parse_voice_inputs(words: List[str]) -> dict:
         words: List of voice command words
 
     Returns:
-        Dictionary with keys 'letters', 'colors', 'directions', 'unknowns'
+        Dictionary with keys 'letters', 'colors', 'directions', 'styles', 'shapes', 'unknowns'
 
     Example:
         ["red", "3", "a", "pink"] ->
-        {"letters": ["a"], "colors": ["red", "red", "red", "pink"], "directions": [], "unknowns": []}
+        {"letters": ["a"], "colors": ["red", "red", "red", "pink"], "directions": [],
+         "styles": [], "shapes": [], "unknowns": []}
 
         ["red@left", "a@top"] ->
-        {"letters": ["a"], "colors": ["red"], "directions": ["left", "top"], "unknowns": []}
+        {"letters": ["a"], "colors": ["red"], "directions": ["left", "top"],
+         "styles": [], "shapes": [], "unknowns": []}
+
+        ["curve~v"] ->
+        {"letters": ["v"], "colors": [], "directions": [],
+         "styles": [], "shapes": ["curve"], "unknowns": []}
     """
     letters_list = []
     colors_list = []
     directions_list = []
     styles_list = []  # For "dash", "solid", etc.
+    shapes_list = []  # For row_shape modifiers (e.g. "curve", "bolt") — sub-row offsets
     unknowns_list = []
 
     i = 0
@@ -68,6 +75,22 @@ def parse_voice_inputs(words: List[str]) -> dict:
                 directions_list.append(direction)
             else:
                 direction = None  # Invalid direction, ignore
+
+        # Decode "shape~X" encoded by styled_target when a row_shape precedes a letter/color.
+        # Shape decoding happens BEFORE style decoding so the encoding stack matches:
+        # outer "shape~" wraps inner "style:" wraps target.
+        if "~" in val:
+            shape_token, base = val.split("~", 1)
+            if shape_token in config.SHAPE_ROW_OFFSETS and base:
+                shapes_list.append(shape_token)
+                val = base  # remainder may still contain "style:target"
+
+        # Decode "dash:X" or "dot:X" encoded by styled_target when dash/dot precedes a letter/color
+        if ":" in val:
+            prefix, base = val.split(":", 1)
+            if prefix in ("dash", "dot") and base:
+                styles_list.append(prefix)
+                val = base  # classify base as letter or color below
 
         # Check if this is a numeric string (ordinals come through as "1", "2", "3" etc)
         is_ordinal = False
@@ -104,8 +127,9 @@ def parse_voice_inputs(words: List[str]) -> dict:
         elif val in config.COLOR_MAP:
             colors_list.append(val)
         elif val == "dash":
-            # "dash" means target the dash separator after the color
             styles_list.append("dash")
+        elif val == "dot":
+            styles_list.append("dot")
         elif val:  # Only add non-empty unknowns
             unknowns_list.append(val)
 
@@ -116,5 +140,6 @@ def parse_voice_inputs(words: List[str]) -> dict:
         "colors": colors_list,
         "directions": directions_list,
         "styles": styles_list,
+        "shapes": shapes_list,
         "unknowns": unknowns_list
     }

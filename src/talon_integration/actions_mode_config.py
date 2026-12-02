@@ -6,7 +6,7 @@ Allows adding/removing colors, styles, and letters for individual display modes.
 
 from talon import Module
 from .instance import get_mouse_clock_instance
-from ..core.config import (
+from ..core.mode_config import (
     CONFIGURABLE_MODES,
     get_mode_config,
     set_mode_config,

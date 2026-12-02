@@ -53,6 +53,7 @@ back:
 
 touch:
     mouse_click(0)
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
     # End dragging if on
@@ -60,11 +61,13 @@ touch:
 
 righty:
     mouse_click(1)
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
 
 mid click:
     mouse_click(2)
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
 
@@ -72,6 +75,7 @@ mid click:
     key("{modifiers}:down")
     mouse_click(0)
     key("{modifiers}:up")
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
 
@@ -79,12 +83,14 @@ mid click:
     key("{modifiers}:down")
     mouse_click(1)
     key("{modifiers}:up")
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
 
 (dub click | duke):
     mouse_click()
     mouse_click()
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
 
@@ -92,23 +98,26 @@ mid click:
     mouse_click()
     mouse_click()
     mouse_click()
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
 
 left drag | drag | drag start:
     user.mouse_drag(0)
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
 
 right drag | righty drag:
     user.mouse_drag(1)
+    user.mouse_clock_record_interaction()
     # Close the mouse clock if active
     user.mouse_clock_close()
 
 # Display mode switching (only when clock is showing)
 clock circles: user.mouse_clock_mode_circles()
 clock letters: user.mouse_clock_mode_clock_letters()
-clock dense: user.mouse_clock_mode_dense_grid()
+# `clock dense` lives in mouse_clock_always.talon so it also works when the clock is closed.
 key(cmd-ctrl-alt-shift-e):
     user.mouse_clock_mode_clock_letters()
 
@@ -118,3 +127,19 @@ clock columns next: user.mouse_clock_column_preset_cycle()
 
 clock display next: user.mouse_clock_cycle_mode()
 clock display (previous | last): user.mouse_clock_cycle_mode_previous()
+
+clock fade uniform: user.mouse_clock_set_fade_style("uniform")
+clock fade wave: user.mouse_clock_set_fade_style("wave")
+clock fade cascade: user.mouse_clock_set_fade_style("cascade")
+clock fade ticker: user.mouse_clock_set_fade_style("ticker")
+clock fade box contained: user.mouse_clock_set_fade_style("box_contained")
+
+clock column <user.color> letters:
+    user.mouse_clock_letters_set_column_type(color, "letters")
+clock column <user.color> line:
+    user.mouse_clock_letters_set_column_type(color, "line")
+
+clock row <user.color> letters:
+    user.mouse_clock_dense_set_row_type(color, "letters")
+clock row <user.color> line:
+    user.mouse_clock_dense_set_row_type(color, "line")

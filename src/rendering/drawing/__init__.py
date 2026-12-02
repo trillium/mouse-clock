@@ -13,6 +13,8 @@ _LAZY_IMPORTS = {
     'draw_dot': '.primitives',
     'draw_cross': '.primitives',
     'draw_text': '.primitives',
+    # point labels
+    'draw_point_labels': '.point_labels',
 }
 
 def __getattr__(name):

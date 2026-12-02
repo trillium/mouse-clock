@@ -50,6 +50,11 @@ class MouseClockCore:
         # Partial input state (for split letter/color commands)
         self.pending_letter: Optional[List[str]] = None
         self.pending_color: Optional[List[str]] = None
+        # Pending row_shape modifier for sub-row guide line rendering.
+        # Set when a user partials in a row_shape without a complete target;
+        # cleared when the move resolves. Single string (not a list) because
+        # only one sub-row offset applies per move.
+        self.pending_shape: Optional[str] = None
         self.last_move_was_partial: bool = False
 
     def update_center(self, x: float, y: float):
@@ -236,4 +241,5 @@ class MouseClockCore:
         self.last_dense_grid_delta = (0.0, 0.0)
         self.pending_letter = None
         self.pending_color = None
+        self.pending_shape = None
         self.last_move_was_partial = False

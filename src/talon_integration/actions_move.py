@@ -7,6 +7,7 @@ from typing import List
 from talon import Module, actions, ctrl
 from .actions_core import set_mouse_clock_tags
 from .instance import get_mouse_clock_instance
+from .movement_helpers import _check_repeat_and_recenter, _resolve_partial_input, apply_dense_grid_delta
 from ..core.voice_parsing import flip_letter_to_opposite, parse_voice_inputs
 from ..core.logger import log_info, log_warning
 from ..features.clock_letters.targeting import get_clock_letters_target
@@ -16,49 +17,6 @@ from ..core.constants import DISPLAY_MODE_CLOCK_LETTERS, DISPLAY_MODE_DENSE_GRID
 from ..core.pipeline import get_next_stage, get_start_mode
 
 mod = Module()
-
-
-def _check_repeat_and_recenter(mouse_clock, letters, colors, label="mouse_clock",
-                               require_both=False):
-    """Check if (letters, colors) matches last command; if so, recenter. Returns True if repeat."""
-    if require_both and not (letters and colors):
-        return False
-    command = (letters, colors)
-    if mouse_clock.core.last_command == command:
-        log_info(f"[{label}] Repeat detected - recentering")
-        mouse_clock.get_mouse_position()
-        mouse_clock.refresh_canvases()
-        return True
-    return False
-
-
-def _resolve_partial_input(core, letters, colors, display_mode, refresh_fn):
-    """Resolve partial letter/color input. Returns (letters, colors) or None for early return."""
-    def _complete(l, c):
-        core.pending_letter = core.pending_color = None
-        core.last_move_was_partial = False
-        return l, c
-
-    def _store_pending(which, value):
-        core.pending_letter = value if which == 'letter' else None
-        core.pending_color = value if which == 'color' else None
-        core.last_move_was_partial = True
-        log_info(f"[{display_mode}] Stored pending {which}: {value}")
-        refresh_fn()
-        return None
-
-    if letters and colors:
-        return _complete(letters, colors)
-    if letters:
-        if core.pending_color is not None:
-            return _complete(letters, core.pending_color)
-        return _store_pending('letter', letters)
-    if colors:
-        if core.pending_letter is not None:
-            return _complete(core.pending_letter, colors)
-        return _store_pending('color', colors)
-    log_warning("[clock_letters] Need at least a letter or color for targeting")
-    return None
 
 
 @mod.action_class
@@ -75,7 +33,11 @@ class MoveActions:
             colors = typed_expressions['colors']
             directions = typed_expressions.get('directions', [])
             styles = typed_expressions.get('styles', [])
+            shapes = typed_expressions.get('shapes', [])
             target_dash = 'dash' in styles
+            target_dot = 'dot' in styles
+            # Only the first shape applies — sub-row offsets don't compose meaningfully.
+            shape = shapes[0] if shapes else None
 
             # Resolve partial input (letter-only or color-only commands)
             result = _resolve_partial_input(
@@ -101,7 +63,10 @@ class MoveActions:
                         x, y = get_dense_grid_target(center, letter, color, directions)
                     else:
                         screen_rect = mouse_clock.get_screen_rect()
-                        x, y = get_clock_letters_target(screen_rect, letter, color, directions, target_dash)
+                        x, y = get_clock_letters_target(
+                            screen_rect, letter, color, directions,
+                            target_dash, target_dot, shape=shape,
+                        )
                     points.append((x, y))
 
             if not points:
@@ -161,16 +126,8 @@ class MoveActions:
         mouse_clock = get_mouse_clock_instance()
 
         if mouse_clock.get_display_mode() == DISPLAY_MODE_DENSE_GRID:
-            dx, dy = mouse_clock.core.last_dense_grid_delta
-            if dx == 0.0 and dy == 0.0:
-                log_warning("[reverse_last_direction] No dense grid delta to reverse")
-                return
-            cur_x, cur_y = ctrl.mouse_pos()
-            new_x, new_y = cur_x - dx, cur_y - dy
-            mouse_clock.move_mouse(new_x, new_y)
-            log_info(f"[reverse_last_direction] Dense grid reverse delta ({-dx:.0f}, {-dy:.0f}) -> ({new_x:.0f}, {new_y:.0f})")
+            apply_dense_grid_delta(mouse_clock, -1, "reverse_last_direction")
             return
-
         orig = mouse_clock.core.original_command
         if not orig or orig == ([], []) or not orig[0]:
             log_warning("[reverse_last_direction] No original command to reverse")
@@ -188,16 +145,8 @@ class MoveActions:
         mouse_clock = get_mouse_clock_instance()
 
         if mouse_clock.get_display_mode() == DISPLAY_MODE_DENSE_GRID:
-            dx, dy = mouse_clock.core.last_dense_grid_delta
-            if dx == 0.0 and dy == 0.0:
-                log_warning("[repeat_last_direction] No dense grid delta to repeat")
-                return
-            cur_x, cur_y = ctrl.mouse_pos()
-            new_x, new_y = cur_x + dx, cur_y + dy
-            mouse_clock.move_mouse(new_x, new_y)
-            log_info(f"[repeat_last_direction] Dense grid repeat delta ({dx:.0f}, {dy:.0f}) -> ({new_x:.0f}, {new_y:.0f})")
+            apply_dense_grid_delta(mouse_clock, 1, "repeat_last_direction")
             return
-
         orig = mouse_clock.core.original_command
         if not orig or orig == ([], []) or not orig[0]:
             log_warning("[repeat_last_direction] No original command to move toward")

@@ -5,11 +5,32 @@ Gets active letters and colors from mode config.
 """
 
 from typing import List
-from ...core.config import get_mode_config, get_setting, set_setting
+from ...core.config import get_setting, set_setting
+from ...core.mode_config import get_mode_config
 from ...core.constants import DEFAULT_TEXT_COLOR, DEFAULT_TEXT_BG_COLOR
 from .column_presets import (
     get_preset_column_types, PRESET_NAMES, PRESETS,
 )
+
+
+def get_margin_x() -> float:
+    return get_setting("clock_letters_margin_x", 24)
+
+
+def get_margin_y() -> float:
+    return get_setting("clock_letters_margin_y", 32)
+
+
+def get_box_size() -> int:
+    return get_setting("clock_letters_box_size", 24)
+
+
+def get_font_size() -> int:
+    return get_setting("clock_letters_font_size", 18)
+
+
+def get_font_family() -> str:
+    return get_setting("clock_letters_font_family", "Menlo")
 
 
 def get_text_color() -> str:

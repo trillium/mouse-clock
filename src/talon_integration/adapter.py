@@ -5,16 +5,19 @@ Handles mode management, mouse control, show/close, and delegates canvas
 setup to adapter_canvas and draw dispatch to adapter_draw.
 """
 
-from typing import List
-from talon import ctrl, ui
+from typing import List, Optional
+from talon import ctrl
 
-from ..core import config
 from ..core.config import get_setting, set_setting
 from ..core.mouse_clock import MouseClockCore
-from ..core.logger import log_info, log_debug, log_mode_change, log_tags, log_state, initialize_logger
-from ..input.guards import set_overlay_active, set_overlay_inactive
+from ..core.point_store import PointStore
+from ..core.point_manager import PointManager
+from ..core.logger import log_info, log_mode_change, log_tags, initialize_logger
 from ..rendering.animation import FadeAnimator
+from ..rendering.wave import WaveState
 from ..core.constants import DISPLAY_MODE_CIRCLES, DISPLAY_MODE_CLOCK_LETTERS, DISPLAY_MODE_DENSE_GRID
+from .fade_state import build_view_wave_state
+from .screen import resolve_screen, screen_rect, mouse_position
 
 # Map modes to their required tags
 MODE_TAGS = {
@@ -25,12 +28,7 @@ MODE_TAGS = {
 
 
 class MouseClockTalonAdapter:
-    """
-    Talon-specific adapter for the MouseClockCore.
-
-    This class wraps the core mouse clock logic and provides Talon-specific
-    functionality like canvas management, mouse control, and screen handling.
-    """
+    """Talon-specific adapter wrapping MouseClockCore with canvas, mouse, and screen handling."""
 
     def __init__(self):
         # Initialize a new log file for this instance
@@ -39,6 +37,8 @@ class MouseClockTalonAdapter:
         log_info(f"Logging to: {log_file}")
 
         self.core = MouseClockCore()
+        self.point_manager = PointManager(PointStore())
+        self.points_visible = False
         self.screen = None
         self.active_canvas = None
         self.canvases = []
@@ -50,6 +50,15 @@ class MouseClockTalonAdapter:
             on_complete=None,
             frame_interval_ms=int(get_setting("poll_interval_ms", 16))
         )
+        # Wave/cascade fade state — built each tick when the active view's
+        # fade style is "wave" or "cascade"; None when uniform.
+        self._wave_state = None  # type: Optional[WaveState]
+        self._wave_origin_x = 0.0
+        self._wave_origin_y = 0.0
+        # Fallback redraw cron handle for views with `<mode>_animation`
+        # disabled but that still need mouse-tracked redraws (dense_grid).
+        # Owned by adapter_lifecycle's _start_static_redraw / _stop_static_redraw.
+        self._static_redraw_job = None
 
     def get_display_mode(self) -> str:
         """Get current display mode."""
@@ -62,12 +71,7 @@ class MouseClockTalonAdapter:
                 canvas_obj.freeze()
 
     def set_mode(self, mode: str, set_tags_fn=None):
-        """Set display mode and update tags. Single source of truth for mode changes.
-
-        Args:
-            mode: The display mode to set
-            set_tags_fn: Function to call to set tags (injected to avoid circular import)
-        """
+        """Set display mode and update tags."""
         if mode not in MODE_TAGS:
             log_info(f"Unknown mode: {mode}")
             return
@@ -83,27 +87,33 @@ class MouseClockTalonAdapter:
             set_tags_fn(MODE_TAGS[mode])
             log_tags(MODE_TAGS[mode])
 
+        # Re-resolve fade state for the new mode so the first frame after a
+        # mode switch matches the new view's policy. Without this, a switch
+        # from a wave/cascade view to a uniform view (or the reverse) would
+        # paint one stale frame before the next fade tick rebuilds state.
+        self._reconcile_wave_state_for_mode()
+
+        # Restart the fade animator (or static-redraw fallback) for the new
+        # view's animation setting. Without this, switching between views
+        # with different `<mode>_animation` values would leave the previous
+        # view's pulse / static-redraw running.
+        if self.active:
+            from . import adapter_lifecycle
+            adapter_lifecycle.reconfigure_fade(self)
+
         # Refresh display
         self.refresh_canvases()
 
     def get_mouse_position(self) -> tuple[float, float]:
         """Get current mouse position from Talon and update core."""
-        mouse_x, mouse_y = ctrl.mouse_pos()
+        mouse_x, mouse_y = mouse_position()
         self.core.update_center(mouse_x, mouse_y)
         return mouse_x, mouse_y
 
     def get_screen_rect(self) -> tuple[float, float, float, float]:
         """Get the screen rectangle bounds for the current screen."""
-        if not self.screen:
-            screens = ui.screens()
-            self.screen = screens[0] if screens else None
-
-        if self.screen:
-            rect = self.screen.rect
-            return (rect.x, rect.y, rect.x + rect.width, rect.y + rect.height)
-
-        # Fallback bounds
-        return (0, 0, config.DEFAULT_SCREEN_WIDTH, config.DEFAULT_SCREEN_HEIGHT)
+        self.screen = resolve_screen(self.screen)
+        return screen_rect(self.screen)
 
     def calculate_mouse_position(
         self,
@@ -122,61 +132,68 @@ class MouseClockTalonAdapter:
         )
 
     def setup(self, update_position: bool = True):
-        """Set up canvases for all screens.
-
-        Args:
-            update_position: If True, read current mouse position. If False, use existing center.
-        """
+        """Set up canvases for all screens."""
         from .adapter_canvas import setup_canvases
         setup_canvases(self, update_position)
 
+    def _reconcile_wave_state_for_mode(self):
+        """Sync _wave_state with the active view's fade policy.
+
+        Called after a mode switch so the next draw uses the right policy
+        without waiting for the next fade tick. Uses the current _alpha
+        (no animator state mutation) so the visible frame is consistent
+        with what the animator is already doing.
+        """
+        self._wave_state = build_view_wave_state(
+            display_mode=self._display_mode,
+            alpha=self._alpha,
+            fade_animator=self._fade_animator,
+            origin_x=self._wave_origin_x,
+            origin_y=self._wave_origin_y,
+        )
+
     def _on_fade_update(self, alpha: int):
-        """Called when fade animation updates alpha."""
+        """Called when fade animation updates alpha.
+
+        Builds a WaveState whenever the active view's fade style needs one.
+        Both "wave" (radial) and "cascade" (vertical scroll) read from the
+        same WaveState — they just consume different fields. The renderer
+        decides which sampler to invoke based on its own per-view setting.
+        Uniform mode leaves _wave_state as None so renderers fall through
+        to the cheap base-alpha path.
+        """
+        from .adapter_lifecycle import reconfigure_fade
+        from ..core.config import get_fade_style_for_mode
+        if get_fade_style_for_mode(self._display_mode) == "ticker":
+            # Ticker owns opacity — FadeAnimator should have been stopped already.
+            # Guard here catches any rogue tick that fires after stop().
+            reconfigure_fade(self)
+            return
         self._alpha = alpha
+        self._wave_state = build_view_wave_state(
+            display_mode=self._display_mode,
+            alpha=alpha,
+            fade_animator=self._fade_animator,
+            origin_x=self._wave_origin_x,
+            origin_y=self._wave_origin_y,
+        )
         # Trigger redraw on all canvases
         self.refresh_canvases()
 
     def _on_fade_out_complete(self):
         """Called when fade out animation completes."""
-        # Now actually close the canvases
-        for canvas_obj in self.canvases:
-            canvas_obj.unregister("draw", self.draw)
-            canvas_obj.close()
-        self.canvases = []
-        self.active_canvas = None
-        self.active = False
-        set_overlay_inactive("mouse_clock")
-        log_debug("Canvases closed")
+        from . import adapter_lifecycle
+        adapter_lifecycle.on_fade_out_complete(self)
 
     def show(self):
         """Show the mouse clock on all canvases with fade in."""
-        log_state("show", active=self.active, canvases=len(self.canvases))
-        if self.active:
-            return
-        # Start at full opacity, then pulse down
-        self._alpha = 255
-        for canvas_obj in self.canvases:
-            canvas_obj.register("draw", self.draw)
-            canvas_obj.freeze()
-        self.active = True
-        set_overlay_active("mouse_clock")
-        # Start pulsing animation
-        self._fade_animator.alpha = 255
-        self._fade_animator.pulse(min_alpha=80, max_alpha=255, fade_out_ms=4000, fade_in_ms=1000, delay_at_min_ms=2000)
-        log_info(f"Clock shown, mode={self._display_mode}")
+        from . import adapter_lifecycle
+        adapter_lifecycle.show(self)
 
     def close(self):
         """Close the mouse clock instantly."""
-        log_state("close", active=self.active, canvases=len(self.canvases))
-        # Stop any animations
-        self._fade_animator.stop_pulse()
-
-        # If we have canvases, close them immediately
-        if self.canvases:
-            self._on_fade_out_complete()
-        else:
-            self.active = False
-        log_info("Clock closed")
+        from . import adapter_lifecycle
+        adapter_lifecycle.close(self)
 
     def draw(self, canvas_obj):
         """Draw callback for Talon canvas. Mode determines what is drawn."""
@@ -188,6 +205,8 @@ class MouseClockTalonAdapter:
         current = ctrl.mouse_pos()
         self.core.add_to_history(current[0], current[1])
         ctrl.mouse_move(x, y)
+        # Auto-capture interaction point
+        self.point_manager.record_interaction(x, y)
 
     def go_back(self):
         """Revert to the previous mouse position and recenter clock."""

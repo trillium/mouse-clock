@@ -71,6 +71,26 @@ DISPLAY_MODES = [DISPLAY_MODE_CIRCLES, DISPLAY_MODE_CLOCK_LETTERS, DISPLAY_MODE_
 # The last entry means "close and show clock_ring" (the final refinement step).
 DEFAULT_VIEW_PIPELINE = [DISPLAY_MODE_CLOCK_LETTERS, DISPLAY_MODE_DENSE_GRID]
 
+# Shape sub-row y-offset fractions (relative to row_spacing).
+# Used in clock_letters mode when a row_shape is captured before the letter/color.
+# Negative = above row center; positive = below; 0.0 = no offset.
+#
+# The four "ladder" shapes (wing/curve/bolt/fox) stack at -2/3, -1/3, +1/3, +2/3
+# of one row_spacing — giving four sub-row bands per letter row.
+# Remaining shapes default to 0.0 (no offset) until we map them.
+SHAPE_ROW_OFFSETS = {
+    "curve": -1/3,   # above the letter row
+    "frame": +1/3,   # below the letter row (spoken as "box" or "frame")
+    # All others at 0.0 — not rendered.
+    "wing":  0.0,
+    "bolt":  0.0,
+    "fox":   0.0,
+    "ex":    0.0,
+    "eye":   0.0,
+    "hole":  0.0,
+    "play":  0.0,
+}
+
 # Cursorless hat shapes: SVG filename stem -> one-syllable spoken form
 HAT_NAMES = {
     "bolt": "bolt",

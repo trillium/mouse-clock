@@ -5,9 +5,20 @@ Mouse clock display mode actions.
 from talon import Module
 from .actions_core import set_mouse_clock_tags, ctx_tags
 from .instance import get_mouse_clock_instance
+from ..core.config import set_setting
 from ..core.constants import DISPLAY_MODE_CIRCLES, DISPLAY_MODE_CLOCK_LETTERS, DISPLAY_MODE_DENSE_GRID, DISPLAY_MODES
 
 mod = Module()
+
+# Map display mode -> per-view fade-style setting key. Modes absent from this
+# map (e.g. circles) fall through to the global "fade_style" setting so the
+# voice command still has somewhere to write.
+_FADE_STYLE_KEYS_BY_MODE = {
+    DISPLAY_MODE_CLOCK_LETTERS: "clock_letters_fade_style",
+    DISPLAY_MODE_DENSE_GRID: "dense_grid_fade_style",
+}
+
+_VALID_FADE_STYLES = ("uniform", "wave", "cascade", "ticker", "box_contained")
 
 
 def _set_mode_and_refresh(mode: str):
@@ -84,4 +95,35 @@ class DisplayActions:
         prev_mode = DISPLAY_MODES[prev_idx]
         _set_mode_and_refresh(prev_mode)
         print(f"Display mode: {prev_mode}")
+
+    def mouse_clock_set_fade_style(style: str):
+        """Set the fade style for the CURRENT display mode and persist it.
+
+        Writes to the per-view setting (e.g. clock_letters_fade_style) so
+        each view can carry its own style. Unknown modes (circles) fall
+        back to the global "fade_style" so the voice command still works.
+        Refreshes wave state on the adapter so the change takes effect
+        on the next frame.
+        """
+        if style not in _VALID_FADE_STYLES:
+            print(f"mouse_clock_set_fade_style: invalid style {style!r}; expected one of {_VALID_FADE_STYLES}")
+            return
+        mouse_clock = get_mouse_clock_instance()
+        mode = mouse_clock.get_display_mode()
+        key = _FADE_STYLE_KEYS_BY_MODE.get(mode, "fade_style")
+        set_setting(key, style, persist=True)
+        # Reconcile so the next paint matches the new policy without waiting
+        # for the next fade tick.
+        reconcile = getattr(mouse_clock, "_reconcile_wave_state_for_mode", None)
+        if callable(reconcile):
+            reconcile()
+        # Stop any in-flight FadeAnimator pulse from the previous style and
+        # start the correct one for the new style. Without this, switching
+        # from cascade (pulsing FadeAnimator) to ticker (per-row fade) leaves
+        # two opacity systems running simultaneously.
+        if mouse_clock.active:
+            from . import adapter_lifecycle
+            adapter_lifecycle.reconfigure_fade(mouse_clock)
+            mouse_clock.refresh_canvases()
+        print(f"Fade style for {mode}: {style} (key={key})")
 

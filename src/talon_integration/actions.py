@@ -17,7 +17,15 @@ mod.list("color", desc="Colors for mouse clock navigation")
 mod.list("mouse", desc="The word mouse")
 mod.list("line_style", desc="Line styles (solid, dashed, dotted)")
 mod.list("direction", desc="Directional offsets (top, bottom, left, right)")
+mod.list("row_shape", desc="Sub-row vertical position modifiers (Cursorless hat shapes)")
 ctx.lists["user.mouse"] = ["mouse"]
+
+# Set of row_shape spoken forms — used by styled_target to classify match parts.
+# Mirrors row_shape.talon-list. Kept here so the Python classifier doesn't have to
+# parse the .talon-list file at runtime.
+_ROW_SHAPE_VALUES = frozenset({
+    "bolt", "curve", "ex", "eye", "fox", "frame", "hole", "play", "wing",
+})
 
 
 @mod.capture(rule="{user.clock_face}")
@@ -45,40 +53,61 @@ def line_style(match) -> str:
     return match.line_style
 
 
-@mod.capture(rule="[{user.line_style}] ({user.clock_face} | {user.color}) [{user.direction}]")
+@mod.capture(rule="[{user.line_style}] [{user.row_shape}] ({user.clock_face} | {user.color}) [{user.direction}]")
 def styled_target(match) -> str:
-    """Capture an optional line style, a letter or color, and optional direction.
+    """Capture an optional line style, optional row shape, a letter or color, and optional direction.
 
-    Returns format: "[style:][target][@direction]"
+    Returns format: "[shape~][style:][target][@direction]"
+
+    Encoding layers (outer -> inner):
+      - shape~  : row_shape modifier (e.g. "curve") — sub-row vertical offset.
+      - style:  : line_style sub-column modifier ("dash"/"dot") OR full line style.
+      - target  : the captured letter or color value.
+      - @dir    : optional direction suffix.
+
     Examples:
-        "air" -> "a"
-        "red" -> "red"
-        "air top" -> "a@top"
-        "red left" -> "red@left"
-        "dash air" -> "dashed:a"
-        "dash air top" -> "dashed:a@top"
+      "v"                -> just letter v
+      "curve~v"          -> shape "curve" applied to letter v
+      "dash:v"           -> sub-column "dash" applied to letter v
+      "curve~dash:v"     -> shape "curve" + sub-column "dash" applied to letter v
+      "solid:red@top"    -> style "solid" applied to color red with top direction
+
+    parse_voice_inputs decodes these layers in the same order: shape, style, target, direction.
     """
     parts = list(match)
 
-    # Determine what we have based on parts count and types
     style = None
+    sub_column = None  # "dash" or "dot" appearing before a letter/color
+    shape = None       # row_shape spoken value (e.g. "curve")
     target = None
     direction = None
 
     for part in parts:
         part_str = str(part)
-        if part_str in ('solid', 'dashed', 'dotted'):
+        if part_str in _ROW_SHAPE_VALUES:
+            shape = part_str
+        elif part_str in ('dash', 'dot'):
+            sub_column = part_str
+        elif part_str in ('solid', 'dashed', 'dotted'):
             style = part_str
         elif part_str in ('top', 'bottom', 'left', 'right'):
             direction = part_str
         else:
             target = part_str
 
-    result = ""
-    if style:
-        result = f"{style}:{target}"
+    # Build inner-most encoding first: [style:]target
+    if sub_column and target:
+        inner = f"{sub_column}:{target}"  # e.g. "dash:v" — decoded by parse_voice_inputs
+    elif style and target:
+        inner = f"{style}:{target}"
     else:
-        result = target or ""
+        inner = target or ""
+
+    # Wrap with shape~ prefix if present
+    if shape and inner:
+        result = f"{shape}~{inner}"
+    else:
+        result = inner
 
     if direction:
         result = f"{result}@{direction}"
@@ -86,20 +115,24 @@ def styled_target(match) -> str:
     return result
 
 
-@mod.capture(rule="<user.styled_target>+ [dash]")
+@mod.capture(rule="<user.styled_target>+ [dash] [dot]")
 def letters_colors(match) -> list[str]:
-    """Capture any number of styled targets, with optional 'dash' suffix for targeting.
+    """Capture any number of styled targets, with optional 'dash' or 'dot' suffix.
 
-    Each target is optionally preceded by a line style.
-    'dash' at the end targets the dash separator after the last color.
-    Example: "dash air red" -> ["dashed:a", "red"] (line style)
-    Example: "air red dash" -> ["a", "red", "dash"] (dash targeting)
+    'dash' at the end targets the dash marker to the right of the last color.
+    'dot' at the end targets the dot marker to the left of the last color.
+    Example: "air red dash" -> ["a", "red", "dash"]
+    Example: "air red dot"  -> ["a", "red", "dot"]
     """
     result = list(match.styled_target_list)
-    # Check if 'dash' was captured at the end (for dash targeting)
     try:
         if match.dash:
             result.append("dash")
+    except AttributeError:
+        pass
+    try:
+        if match.dot:
+            result.append("dot")
     except AttributeError:
         pass
     return result

@@ -5,7 +5,8 @@ Gets active letters and colors from mode config.
 """
 
 from typing import List
-from ...core.config import get_mode_config, get_setting
+from ...core.config import get_setting
+from ...core.mode_config import get_mode_config
 from ...core.constants import DEFAULT_TEXT_BG_COLOR
 
 
@@ -32,3 +33,14 @@ def get_dense_grid_spacing_y() -> int:
 def get_text_bg_color() -> str:
     """Get the background color for dense grid."""
     return get_setting("dense_grid_text_bg_color", DEFAULT_TEXT_BG_COLOR)
+
+
+def get_dense_grid_row_types(num_rows: int) -> list:
+    """Get renderer type per color row: 'letters' or 'line'. Defaults to all 'letters'."""
+    types = get_setting("dense_grid_row_types")
+    if types is not None:
+        result = list(types)
+        while len(result) < num_rows:
+            result.append("letters")
+        return result
+    return ["letters"] * num_rows
