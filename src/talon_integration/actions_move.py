@@ -39,10 +39,9 @@ class MoveActions:
             # Only the first shape applies — sub-row offsets don't compose meaningfully.
             shape = shapes[0] if shapes else None
 
-            # Resolve partial input (letter-only or color-only commands)
+            # Letter-only / color-only commands move along that axis immediately
             result = _resolve_partial_input(
-                mouse_clock.core, letters, colors, display_mode,
-                mouse_clock.refresh_canvases)
+                mouse_clock, letters, colors, display_mode, directions, target_dash)
             if result is None:
                 return
             letters, colors = result
