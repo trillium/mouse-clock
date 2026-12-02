@@ -10,6 +10,7 @@ from .instance import get_mouse_clock_instance
 from ..core.voice_parsing import flip_letter_to_opposite, parse_voice_inputs
 from ..core.logger import log_info, log_warning
 from ..features.clock_letters.targeting import get_clock_letters_target
+from ..features.clock_letters.axis_targeting import get_axis_target
 from ..features.dense_grid.targeting import get_dense_grid_target
 from ..core.constants import DISPLAY_MODE_CLOCK_LETTERS, DISPLAY_MODE_DENSE_GRID
 from ..core.pipeline import get_next_stage, get_start_mode
@@ -138,6 +139,22 @@ class MoveActions:
 
         x, y = mouse_clock.calculate_mouse_position(letters, colors, is_repeat=is_repeat)
         mouse_clock.move_mouse(x, y)
+
+    def mouse_clock_move_axis(letters_colors: List[str]):
+        """Move along one axis (single color or letter) or to the midpoint of several on that axis."""
+        mouse_clock = get_mouse_clock_instance()
+        typed_expressions = parse_voice_inputs(letters_colors)
+        letters = typed_expressions['letters']
+        colors = typed_expressions['colors']
+        target = get_axis_target(
+            mouse_clock.get_screen_rect(), ctrl.mouse_pos(), letters, colors,
+            typed_expressions.get('directions', []),
+            'dash' in typed_expressions.get('styles', []))
+        if target is None:
+            log_warning("[move_axis] Need at least a letter or color")
+            return
+        mouse_clock.move_mouse(*target)
+        log_info(f"[move_axis] {letters} x {colors} -> ({target[0]:.0f}, {target[1]:.0f})")
 
     def mouse_clock_move_reverse_last_direction():
         """Move the mouse in the opposite direction of the original command."""
