@@ -7,6 +7,7 @@ Extracted from actions_move.py — no Talon Module/Context registrations here.
 from talon import ctrl
 
 from ..core.logger import log_info, log_warning
+from ..features.clock_letters.axis_targeting import get_axis_target
 
 
 def apply_dense_grid_delta(mouse_clock, sign: int, label: str) -> bool:
@@ -39,30 +40,35 @@ def _check_repeat_and_recenter(mouse_clock, letters, colors, label="mouse_clock"
     return False
 
 
-def _resolve_partial_input(core, letters, colors, display_mode, refresh_fn):
-    """Resolve partial letter/color input. Returns (letters, colors) or None for early return."""
+def _resolve_partial_input(mouse_clock, letters, colors, display_mode,
+                           directions=None, target_dash=False):
+    """Resolve letter-only / color-only input. Returns (letters, colors), or None when handled.
+
+    A bare axis word moves the mouse at once along that axis (several words on one
+    axis go to their midpoint) and is flagged partial so the pipeline does not advance.
+    A pending value stored by activate_with_pending still completes with the other axis.
+    """
+    core = mouse_clock.core
+
     def _complete(l, c):
         core.pending_letter = core.pending_color = None
         core.last_move_was_partial = False
         return l, c
 
-    def _store_pending(which, value):
-        core.pending_letter = value if which == 'letter' else None
-        core.pending_color = value if which == 'color' else None
-        core.last_move_was_partial = True
-        log_info(f"[{display_mode}] Stored pending {which}: {value}")
-        refresh_fn()
-        return None
-
     if letters and colors:
         return _complete(letters, colors)
-    if letters:
-        if core.pending_color is not None:
-            return _complete(letters, core.pending_color)
-        return _store_pending('letter', letters)
-    if colors:
-        if core.pending_letter is not None:
-            return _complete(core.pending_letter, colors)
-        return _store_pending('color', colors)
-    log_warning("[clock_letters] Need at least a letter or color for targeting")
+    if letters and core.pending_color is not None:
+        return _complete(letters, core.pending_color)
+    if colors and core.pending_letter is not None:
+        return _complete(core.pending_letter, colors)
+    if not (letters or colors):
+        log_warning("[clock_letters] Need at least a letter or color for targeting")
+        return None
+
+    target = get_axis_target(mouse_clock.get_screen_rect(), ctrl.mouse_pos(),
+                             letters, colors, directions, target_dash)
+    core.pending_letter = core.pending_color = None
+    core.last_move_was_partial = True
+    mouse_clock.move_mouse(*target)
+    log_info(f"[{display_mode}] Axis move {letters} x {colors} -> ({target[0]:.0f}, {target[1]:.0f})")
     return None
