@@ -84,3 +84,25 @@ def test_repeat_still_adds_delta(h):
 def test_reverse_without_move_is_noop(h):
     c = _clock(h)
     assert h["mod"].apply_dense_grid_delta(c, -1, "reverse") is False
+
+
+def test_repeated_reverse_keeps_stepping(h):
+    c = _clock(h)
+    h["mod"].record_dense_grid_move(c.core, POS, (POS[0], POS[1] - 60))
+    c.move_mouse(POS[0], POS[1] - 60)
+    ys = []
+    for _ in range(3):
+        h["mod"].apply_dense_grid_delta(c, -1, "reverse")
+        ys.append(h["pos"][1])
+    assert ys == pytest.approx([POS[1] + 60, POS[1] + 120, POS[1] + 180])
+    assert all(x == POS[0] for x in [h["pos"][0]])
+
+
+def test_repeat_then_reverse_unchanged(h):
+    c = _clock(h)
+    h["mod"].record_dense_grid_move(c.core, POS, (POS[0], POS[1] - 60))
+    c.move_mouse(POS[0], POS[1] - 60)
+    h["mod"].apply_dense_grid_delta(c, 1, "repeat")
+    h["mod"].apply_dense_grid_delta(c, 1, "repeat")
+    h["mod"].apply_dense_grid_delta(c, -1, "reverse")
+    assert h["pos"] == pytest.approx((POS[0], POS[1] + 60))

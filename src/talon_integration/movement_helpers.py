@@ -27,6 +27,8 @@ def apply_dense_grid_delta(mouse_clock, sign: int, label: str) -> bool:
     Repeat adds the delta to the pointer. Reverse lands on the mirror image of the
     last target about the panel centre the move started from (origin - delta), so
     the pointer ends up on the opposite side of the panel, not back where it began.
+    After a reverse the origin is rebased onto the new position, so a repeated reverse
+    keeps stepping by the delta, like repeat does, instead of landing on the same spot.
 
     Returns True if a move was performed. False means no delta was recorded.
     """
@@ -41,6 +43,8 @@ def apply_dense_grid_delta(mouse_clock, sign: int, label: str) -> bool:
         cur_x, cur_y = ctrl.mouse_pos()
         new_x, new_y = cur_x + sign * dx, cur_y + sign * dy
     mouse_clock.move_mouse(new_x, new_y)
+    if sign < 0:
+        mouse_clock.core.last_dense_grid_origin = (new_x, new_y)
     log_info(f"[{label}] Dense grid -> ({new_x:.0f}, {new_y:.0f})")
     return True
 

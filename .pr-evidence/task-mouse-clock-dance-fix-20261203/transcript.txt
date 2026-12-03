@@ -1,0 +1,17 @@
+[MC] INFO  | ==================================================
+[MC] INFO  | Session started - mouse_clock_2026-12-03_11-57-01.log
+[MC] INFO  | ==================================================
+mouse-clock: loaded settings from settings.json
+after red    (777.0, 273.0)
+[MC] INFO  | [r] Dense grid -> (777, 213)
+repeat 1    (777.0, 213.0)
+[MC] INFO  | [r] Dense grid -> (777, 153)
+repeat 2    (777.0, 153.0)
+[MC] INFO  | [r] Dense grid -> (777, 93)
+repeat 3    (777.0, 93.0)
+[MC] INFO  | [r] Dense grid -> (777, 393)
+reverse 1    (777.0, 393.0)
+[MC] INFO  | [r] Dense grid -> (777, 453)
+reverse 2    (777.0, 453.0)
+[MC] INFO  | [r] Dense grid -> (777, 513)
+reverse 3    (777.0, 513.0)
