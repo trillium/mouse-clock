@@ -24,7 +24,7 @@ def calculate_mean(values: List[float]) -> float:
     return sum(values) / len(values)
 
 
-def average_points(points: List[Tuple[float, float]]) -> Tuple[float, float]:
+def average_coordinates(points: List[Tuple[float, float]]) -> Tuple[float, float]:
     """
     Return the mean (x, y) of a list of points (the midpoint for two).
 

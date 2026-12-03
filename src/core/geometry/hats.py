@@ -12,7 +12,7 @@ short for comfortable spacing the ring grows.
 
 import math
 
-from .averaging import average_points
+from .averaging import average_coordinates
 
 # Slot order, clockwise from the top of the ring.
 HAT_TARGET_SHAPES = (
@@ -106,4 +106,4 @@ def hat_targets_average(rect, mouse, shapes):
     positions = hat_target_positions(rect, mouse)
     if not shapes or any(s not in positions for s in shapes):
         return None
-    return average_points([positions[s] for s in shapes])
+    return average_coordinates([positions[s] for s in shapes])

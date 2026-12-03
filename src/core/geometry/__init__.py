@@ -12,7 +12,7 @@ _LAZY_IMPORTS = {
     # averaging
     'calculate_mean': '.averaging',
     'average_clock_angles': '.averaging',
-    'average_points': '.averaging',
+    'average_coordinates': '.averaging',
     # coordinates
     'move_in_direction': '.coordinates',
 }
