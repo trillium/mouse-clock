@@ -1,54 +1,90 @@
-"""Tests for the hat target layout (bare shape -> one unambiguous spot)."""
+"""Tests for the mouse-relative hat target layout."""
 
-from core.constants import DISPLAY_COLORS, HAT_NAMES
+import math
+
+import pytest
+
+from core.constants import HAT_NAMES
 from core.geometry.hats import (
-    DEFAULT_HAT_COLOR, HAT_MARGIN, hat_points, hat_position, hat_shape_order,
+    CLEAR_RADIUS,
+    EDGE_MARGIN,
+    HAT_TARGET_SHAPES,
+    MIN_SPACING,
+    hat_target_position,
+    hat_target_positions,
 )
 
 RECT = (0, 0, 1920, 1080)
+MOUSES = [(960, 540), (10, 10), (1910, 1070), (10, 540), (960, 5), (300, 900)]
 
 
-def test_every_hat_name_is_a_column():
-    assert sorted(hat_shape_order()) == sorted(HAT_NAMES.values())
+def test_shapes_are_hat_names_minus_dot():
+    assert set(HAT_TARGET_SHAPES) == {v for v in HAT_NAMES.values() if v != "dot"}
+    assert len(HAT_TARGET_SHAPES) == 10
 
 
-def test_default_color_is_top_row():
-    assert DEFAULT_HAT_COLOR == DISPLAY_COLORS[0] == "black"
+@pytest.mark.parametrize("mouse", MOUSES)
+def test_clear_zone_around_cursor(mouse):
+    for x, y in hat_target_positions(RECT, mouse).values():
+        assert math.dist((x, y), mouse) >= CLEAR_RADIUS
 
 
-def test_bare_shape_resolves_to_default_color_row():
-    for shape in HAT_NAMES.values():
-        assert hat_position(RECT, shape) == hat_position(RECT, shape, DEFAULT_HAT_COLOR)
-        assert hat_position(RECT, shape, "") == hat_position(RECT, shape)
+@pytest.mark.parametrize("mouse", MOUSES)
+def test_all_on_screen_and_distinct(mouse):
+    pts = list(hat_target_positions(RECT, mouse).values())
+    assert len(set(pts)) == 10
+    for x, y in pts:
+        assert EDGE_MARGIN - 1 <= x <= 1920 - EDGE_MARGIN + 1
+        assert EDGE_MARGIN - 1 <= y <= 1080 - EDGE_MARGIN + 1
 
 
-def test_bare_shapes_are_distinct_spots():
-    spots = {hat_position(RECT, s) for s in HAT_NAMES.values()}
-    assert len(spots) == len(HAT_NAMES)
+@pytest.mark.parametrize("mouse", MOUSES)
+def test_neighbours_not_overlapping(mouse):
+    pts = list(hat_target_positions(RECT, mouse).values())
+    gap = min(math.dist(a, b) for i, a in enumerate(pts) for b in pts[:i])
+    assert gap >= MIN_SPACING * 0.9
 
 
-def test_bare_shapes_evenly_spread_across_whole_screen():
-    xs = sorted(hat_position(RECT, s)[0] for s in HAT_NAMES.values())
-    gaps = [b - a for a, b in zip(xs, xs[1:])]
-    assert max(gaps) - min(gaps) < 1e-6
-    assert xs[0] > HAT_MARGIN and xs[-1] < RECT[2] - HAT_MARGIN
-    # spans nearly the whole width, not a small cluster
-    assert xs[-1] - xs[0] > RECT[2] * 0.8
+def test_center_mouse_is_full_even_ring():
+    pts = hat_target_positions(RECT, (960, 540)).values()
+    radii = [math.dist(p, (960, 540)) for p in pts]
+    assert max(radii) - min(radii) < 1e-6
 
 
-def test_color_and_shape_still_selects_that_hat():
-    pts = hat_points(RECT)
-    for r, color in enumerate(DISPLAY_COLORS):
-        for c, shape in enumerate(hat_shape_order()):
-            assert hat_position(RECT, shape, color) == pts[r][c]
+def test_follows_the_mouse():
+    a = hat_target_position(RECT, (400, 400), "bolt")
+    b = hat_target_position(RECT, (1200, 700), "bolt")
+    assert a != b
 
 
-def test_unknown_shape_or_color_is_none():
-    assert hat_position(RECT, "nope") is None
-    assert hat_position(RECT, "dot", "nocolor") is None
+@pytest.mark.parametrize("shape", ["dot", "nope", ""])
+def test_unknown_shape(shape):
+    assert hat_target_position(RECT, (960, 540), shape) is None
 
 
-def test_offset_screen_rect():
-    left = hat_position((1920, 0, 1920, 1080), "bolt")
-    right_origin = hat_position(RECT, "bolt")
-    assert left[0] == right_origin[0] + 1920 and left[1] == right_origin[1]
+from core.geometry.hats import hat_targets_average
+
+
+def test_average_one_shape_is_its_point():
+    m = (960, 540)
+    assert hat_targets_average(RECT, m, ["fox"]) == hat_target_position(RECT, m, "fox")
+
+
+def test_average_two_shapes_is_midpoint():
+    m = (960, 540)
+    a, b = hat_target_position(RECT, m, "bolt"), hat_target_position(RECT, m, "eye")
+    got = hat_targets_average(RECT, m, ["bolt", "eye"])
+    assert got == pytest.approx(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+
+
+def test_average_three_shapes_weights_repeats():
+    m = (400, 300)
+    w = hat_target_position(RECT, m, "wing")
+    f = hat_target_position(RECT, m, "frame")
+    got = hat_targets_average(RECT, m, ["wing", "wing", "frame"])
+    assert got == pytest.approx(((2 * w[0] + f[0]) / 3, (2 * w[1] + f[1]) / 3))
+
+
+def test_average_unknown_or_empty():
+    assert hat_targets_average(RECT, (960, 540), []) is None
+    assert hat_targets_average(RECT, (960, 540), ["bolt", "dot"]) is None

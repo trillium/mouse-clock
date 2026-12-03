@@ -5,7 +5,6 @@ from talon.canvas import Canvas
 from talon.skia import Path, RoundRect
 from talon.ui import Rect
 
-from .core.geometry.hats import HAT_MARGIN, hat_position
 from .rendering.svg_loader import load_svg_paths
 
 mod = Module()
@@ -13,7 +12,6 @@ _ctx_tags = Context()
 
 _canvas = None
 _poll_job = None
-_MARGIN = HAT_MARGIN
 
 
 def _on_draw(c):
@@ -24,43 +22,45 @@ def _on_draw(c):
         c.draw_text("No SVGs found", 100, 100)
         return
 
-    from .core.geometry.hats import hat_points
-    from .rendering.colors import COLOR_REGISTRY, DISPLAY_COLORS
-    colors = [(name, COLOR_REGISTRY[name][:6]) for name in DISPLAY_COLORS]
+    from .rendering.colors import COLOR_REGISTRY
+    fill = COLOR_REGISTRY["teal"][:6]
+    shapes = {name: (d, fill_rule) for name, d, fill_rule in svg_paths}
 
-    # One hat per (color, shape), evenly spread over the whole screen:
-    # shapes are columns, colors are rows.
-    scale = 1.5
+    # One hat per target shape, at its cell center on a 5x2 screen grid.
+    scale = 4
     svg_w = 12
     svg_h = 9
     rect = ui.main_screen().rect
-    points = hat_points((rect.x, rect.y, rect.width, rect.height), _MARGIN)
+    mouse = ctrl.mouse_pos()
+    positions = hat_target_positions((rect.x, rect.y, rect.width, rect.height), mouse)
 
-    for row_i, (color_name, color_hex) in enumerate(colors):
-        for col_i, (name, d, fill_rule) in enumerate(svg_paths):
-            px, py = points[row_i][col_i]
-            path = Path.from_svg(d)
-            if fill_rule == "evenodd":
-                path.fill_type = Path.FillType.EVENODD
-            c.save()
-            c.translate(px - svg_w * scale / 2, py - svg_h * scale / 2)
-            c.scale(scale, scale)
-            c.paint.color = color_hex
-            c.paint.style = c.paint.Style.FILL
-            c.draw_path(path)
-            c.paint.color = "ffffff" if color_name in ("black", "center") else "000000"
-            c.paint.style = c.paint.Style.STROKE
-            c.paint.stroke_width = 0.4
-            c.draw_path(path)
-            c.restore()
+    # Clear zone around the cursor
+    c.paint.style = c.paint.Style.STROKE
+    c.paint.stroke_width = 2
+    c.paint.color = "00ddff88"
+    c.draw_circle(mouse[0], mouse[1], CLEAR_RADIUS)
 
-    # Shape names along the top edge, color names down the left edge
-    c.paint.textsize = 13
-    c.paint.style = c.paint.Style.FILL
-    for col_i, (name, _d, _fr) in enumerate(svg_paths):
-        _label(c, name, points[0][col_i][0], rect.y + 4, "00ddff", center=True)
-    for row_i, (color_name, color_hex) in enumerate(colors):
-        _label(c, color_name, rect.x + 4, points[row_i][0][1] - 20, color_hex)
+    c.paint.textsize = 16
+    for name, (px, py) in positions.items():
+        if name not in shapes:
+            continue
+        d, fill_rule = shapes[name]
+        path = Path.from_svg(d)
+        if fill_rule == "evenodd":
+            path.fill_type = Path.FillType.EVENODD
+        c.save()
+        c.translate(px - svg_w * scale / 2, py - svg_h * scale / 2)
+        c.scale(scale, scale)
+        c.paint.color = fill
+        c.paint.style = c.paint.Style.FILL
+        c.draw_path(path)
+        c.paint.color = "000000"
+        c.paint.style = c.paint.Style.STROKE
+        c.paint.stroke_width = 0.4
+        c.draw_path(path)
+        c.restore()
+        c.paint.style = c.paint.Style.FILL
+        _label(c, name, px, py + svg_h * scale / 2 + 8, "00ddff", center=True)
 
 
 def _label(c, text, x, y, color, center=False):
@@ -105,19 +105,28 @@ def _hide():
         _canvas = None
 
 
-def _select(color: str, shape: str):
-    """Move mouse to a hat. An empty color means the default color's row.
+def _select_shapes(shapes):
+    """Move mouse to the average of the given shapes' current targets.
 
-    The position is computed from the screen, so the panel need not be drawn.
+    One shape goes to its point; two or three go to their average. The position
+    is computed from the live mouse position and screen, so it matches what the
+    panel last drew and the panel need not be drawn.
     """
     rect = ui.main_screen().rect
-    pos = hat_position((rect.x, rect.y, rect.width, rect.height), shape, color)
+    pos = hat_targets_average(
+        (rect.x, rect.y, rect.width, rect.height), ctrl.mouse_pos(), list(shapes)
+    )
     if not pos:
         return False
     ctrl.mouse_move(pos[0], pos[1])
     if _canvas:
         _canvas.freeze()
     return True
+
+
+def _select(color: str, shape: str):
+    """Move mouse to a shape's current target around the cursor (color ignored)."""
+    return _select_shapes([shape])
 
 
 @mod.action_class
@@ -129,3 +138,7 @@ class Actions:
     def hats_info_hide():
         """Hide the hats info panel"""
         _hide()
+
+    def hats_move_to_shapes(shapes: list):
+        """Move the mouse to the average of one to three hat shapes' current spots"""
+        _select_shapes(shapes[:3])

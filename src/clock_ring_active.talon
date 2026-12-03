@@ -19,3 +19,4 @@ back:
     user.clock_ring_hide()
     user.mouse_clock_go_back()
     user.mouse_clock_activate()
+<user.hat_shapes>: user.hats_move_to_shapes(hat_shapes)
