@@ -5,6 +5,7 @@ from talon.canvas import Canvas
 from talon.skia import Path, RoundRect
 from talon.ui import Rect
 
+from .core.geometry.hats import HAT_MARGIN, hat_position
 from .rendering.svg_loader import load_svg_paths
 
 mod = Module()
@@ -12,8 +13,7 @@ _ctx_tags = Context()
 
 _canvas = None
 _poll_job = None
-_MARGIN = 60  # keep hats clear of screen edges / labels
-_shape_positions = {}  # {(color_name, shape_spoken_name): (x, y)} absolute screen coords
+_MARGIN = HAT_MARGIN
 
 
 def _on_draw(c):
@@ -24,10 +24,9 @@ def _on_draw(c):
         c.draw_text("No SVGs found", 100, 100)
         return
 
-    from .core.geometry.grid import grid_points
+    from .core.geometry.hats import hat_points
     from .rendering.colors import COLOR_REGISTRY, DISPLAY_COLORS
     colors = [(name, COLOR_REGISTRY[name][:6]) for name in DISPLAY_COLORS]
-    _shape_positions.clear()
 
     # One hat per (color, shape), evenly spread over the whole screen:
     # shapes are columns, colors are rows.
@@ -35,15 +34,11 @@ def _on_draw(c):
     svg_w = 12
     svg_h = 9
     rect = ui.main_screen().rect
-    points = grid_points(
-        len(svg_paths), len(colors), rect.x, rect.y, rect.width, rect.height,
-        margin=_MARGIN,
-    )
+    points = hat_points((rect.x, rect.y, rect.width, rect.height), _MARGIN)
 
     for row_i, (color_name, color_hex) in enumerate(colors):
         for col_i, (name, d, fill_rule) in enumerate(svg_paths):
             px, py = points[row_i][col_i]
-            _shape_positions[(color_name, name)] = (px, py)
             path = Path.from_svg(d)
             if fill_rule == "evenodd":
                 path.fill_type = Path.FillType.EVENODD
@@ -111,8 +106,12 @@ def _hide():
 
 
 def _select(color: str, shape: str):
-    """Move mouse to a color+shape position on the info panel."""
-    pos = _shape_positions.get((color, shape))
+    """Move mouse to a hat. An empty color means the default color's row.
+
+    The position is computed from the screen, so the panel need not be drawn.
+    """
+    rect = ui.main_screen().rect
+    pos = hat_position((rect.x, rect.y, rect.width, rect.height), shape, color)
     if not pos:
         return False
     ctrl.mouse_move(pos[0], pos[1])
