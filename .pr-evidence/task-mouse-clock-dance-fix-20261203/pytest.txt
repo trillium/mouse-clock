@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.1, pytest-8.4.2, pluggy-1.6.0
+rootdir: /Users/trilliumsmith/.treehouse/mouse-clock-6c7c79/6/mouse-clock
+configfile: pyproject.toml
+plugins: anyio-4.15.1, mock-3.15.1, cov-7.0.0, xonsh-0.22.7
+collected 7 items
+
+.tests/features/test_dense_reverse.py .......                            [100%]
+
+============================== 7 passed in 0.03s ===============================
