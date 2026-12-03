@@ -195,4 +195,5 @@ class Actions:
         elif color:
             game._set_highlight(color=color)
         elif shape:
-            game._set_highlight(shape=shape)
+            # Bare shape: move straight to that shape's hat (default color)
+            actions.user.clock_ring_select("", shape)
