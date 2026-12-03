@@ -12,7 +12,7 @@ from ..core.voice_parsing import flip_letter_to_opposite, parse_voice_inputs
 from ..core.logger import log_info, log_warning
 from ..features.clock_letters.targeting import get_clock_letters_target
 from ..features.clock_letters.axis_targeting import get_axis_target
-from ..features.dense_grid.targeting import get_dense_grid_target
+from ..features.dense_grid.targeting import get_dense_grid_axis_target, get_dense_grid_target
 from ..core.constants import DISPLAY_MODE_CLOCK_LETTERS, DISPLAY_MODE_DENSE_GRID
 from ..core.pipeline import get_next_stage, get_start_mode
 
@@ -110,10 +110,13 @@ class MoveActions:
         typed_expressions = parse_voice_inputs(letters_colors)
         letters = typed_expressions['letters']
         colors = typed_expressions['colors']
-        target = get_axis_target(
-            mouse_clock.get_screen_rect(), ctrl.mouse_pos(), letters, colors,
-            typed_expressions.get('directions', []),
-            'dash' in typed_expressions.get('styles', []))
+        if mouse_clock.get_display_mode() == DISPLAY_MODE_DENSE_GRID:
+            target = get_dense_grid_axis_target(ctrl.mouse_pos(), letters, colors)
+        else:
+            target = get_axis_target(
+                mouse_clock.get_screen_rect(), ctrl.mouse_pos(), letters, colors,
+                typed_expressions.get('directions', []),
+                'dash' in typed_expressions.get('styles', []))
         if target is None:
             log_warning("[move_axis] Need at least a letter or color")
             return

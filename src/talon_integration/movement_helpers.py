@@ -7,7 +7,9 @@ Extracted from actions_move.py — no Talon Module/Context registrations here.
 from talon import ctrl
 
 from ..core.logger import log_info, log_warning
+from ..core.constants import DISPLAY_MODE_DENSE_GRID
 from ..features.clock_letters.axis_targeting import get_axis_target
+from ..features.dense_grid.targeting import get_dense_grid_axis_target
 
 
 def apply_dense_grid_delta(mouse_clock, sign: int, label: str) -> bool:
@@ -65,8 +67,12 @@ def _resolve_partial_input(mouse_clock, letters, colors, display_mode,
         log_warning("[clock_letters] Need at least a letter or color for targeting")
         return None
 
-    target = get_axis_target(mouse_clock.get_screen_rect(), ctrl.mouse_pos(),
-                             letters, colors, directions, target_dash)
+    if display_mode == DISPLAY_MODE_DENSE_GRID:
+        # Dense panel is centred on the pointer: use its own geometry, not the screen's
+        target = get_dense_grid_axis_target(ctrl.mouse_pos(), letters, colors)
+    else:
+        target = get_axis_target(mouse_clock.get_screen_rect(), ctrl.mouse_pos(),
+                                 letters, colors, directions, target_dash)
     core.pending_letter = core.pending_color = None
     core.last_move_was_partial = True
     mouse_clock.move_mouse(*target)
