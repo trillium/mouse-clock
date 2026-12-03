@@ -7,7 +7,7 @@ from typing import List
 from talon import Module, actions, ctrl
 from .actions_core import set_mouse_clock_tags
 from .instance import get_mouse_clock_instance
-from .movement_helpers import _check_repeat_and_recenter, _resolve_partial_input, apply_dense_grid_delta
+from .movement_helpers import _check_repeat_and_recenter, _resolve_partial_input, apply_dense_grid_delta, record_dense_grid_move
 from ..core.voice_parsing import flip_letter_to_opposite, parse_voice_inputs
 from ..core.logger import log_info, log_warning
 from ..features.clock_letters.targeting import get_clock_letters_target
@@ -79,7 +79,7 @@ class MoveActions:
             # Capture delta for dense grid opposite
             if display_mode == DISPLAY_MODE_DENSE_GRID:
                 cur_x, cur_y = ctrl.mouse_pos()
-                mouse_clock.core.last_dense_grid_delta = (avg_x - cur_x, avg_y - cur_y)
+                record_dense_grid_move(mouse_clock.core, (cur_x, cur_y), (avg_x, avg_y))
 
             mouse_clock.core.original_command = (letters, colors)
             mouse_clock.core.last_command = (letters, colors)
@@ -120,6 +120,8 @@ class MoveActions:
         if target is None:
             log_warning("[move_axis] Need at least a letter or color")
             return
+        if mouse_clock.get_display_mode() == DISPLAY_MODE_DENSE_GRID:
+            record_dense_grid_move(mouse_clock.core, ctrl.mouse_pos(), target)
         mouse_clock.move_mouse(*target)
         log_info(f"[move_axis] {letters} x {colors} -> ({target[0]:.0f}, {target[1]:.0f})")
 

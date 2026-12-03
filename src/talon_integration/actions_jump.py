@@ -6,6 +6,7 @@ from typing import List
 
 from talon import Module, ctrl
 from .instance import get_mouse_clock_instance
+from .movement_helpers import record_dense_grid_move
 from ..core.voice_parsing import parse_voice_inputs
 from ..core.logger import log_info, log_warning
 from ..features.clock_letters.targeting import get_clock_letters_target
@@ -61,7 +62,7 @@ class JumpActions:
 
         if mode == DISPLAY_MODE_DENSE_GRID:
             cur_x, cur_y = ctrl.mouse_pos()
-            mouse_clock.core.last_dense_grid_delta = (avg_x - cur_x, avg_y - cur_y)
+            record_dense_grid_move(mouse_clock.core, (cur_x, cur_y), (avg_x, avg_y))
 
         mouse_clock.core.original_command = (letters, colors)
         mouse_clock.core.last_command = (letters, colors)
