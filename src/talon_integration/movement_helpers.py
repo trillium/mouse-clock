@@ -12,8 +12,21 @@ from ..features.clock_letters.axis_targeting import get_axis_target
 from ..features.dense_grid.targeting import get_dense_grid_axis_target
 
 
+def record_dense_grid_move(core, origin, target):
+    """Remember a dense-grid move so repeat/reverse can act on it.
+
+    origin is the pointer position (panel centre) the move started from.
+    """
+    core.last_dense_grid_origin = (origin[0], origin[1])
+    core.last_dense_grid_delta = (target[0] - origin[0], target[1] - origin[1])
+
+
 def apply_dense_grid_delta(mouse_clock, sign: int, label: str) -> bool:
-    """Apply (or reverse) the last dense-grid move delta. sign=+1 repeats, -1 reverses.
+    """Repeat (+1) or reverse (-1) the last dense-grid move.
+
+    Repeat adds the delta to the pointer. Reverse lands on the mirror image of the
+    last target about the panel centre the move started from (origin - delta), so
+    the pointer ends up on the opposite side of the panel, not back where it began.
 
     Returns True if a move was performed. False means no delta was recorded.
     """
@@ -21,10 +34,14 @@ def apply_dense_grid_delta(mouse_clock, sign: int, label: str) -> bool:
     if dx == 0.0 and dy == 0.0:
         log_warning(f"[{label}] No dense grid delta to apply")
         return False
-    cur_x, cur_y = ctrl.mouse_pos()
-    new_x, new_y = cur_x + sign * dx, cur_y + sign * dy
+    origin = getattr(mouse_clock.core, "last_dense_grid_origin", None)
+    if sign < 0 and origin is not None:
+        new_x, new_y = origin[0] - dx, origin[1] - dy
+    else:
+        cur_x, cur_y = ctrl.mouse_pos()
+        new_x, new_y = cur_x + sign * dx, cur_y + sign * dy
     mouse_clock.move_mouse(new_x, new_y)
-    log_info(f"[{label}] Dense grid delta ({sign*dx:.0f}, {sign*dy:.0f}) -> ({new_x:.0f}, {new_y:.0f})")
+    log_info(f"[{label}] Dense grid -> ({new_x:.0f}, {new_y:.0f})")
     return True
 
 
@@ -75,6 +92,8 @@ def _resolve_partial_input(mouse_clock, letters, colors, display_mode,
                                  letters, colors, directions, target_dash)
     core.pending_letter = core.pending_color = None
     core.last_move_was_partial = True
+    if display_mode == DISPLAY_MODE_DENSE_GRID:
+        record_dense_grid_move(core, ctrl.mouse_pos(), target)
     mouse_clock.move_mouse(*target)
     log_info(f"[{display_mode}] Axis move {letters} x {colors} -> ({target[0]:.0f}, {target[1]:.0f})")
     return None

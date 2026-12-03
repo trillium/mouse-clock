@@ -46,6 +46,8 @@ class MouseClockCore:
         self.last_colors: List[str] = []
         self.original_command: Tuple[List[str], List[str]] = ([], [])
         self.last_dense_grid_delta: Tuple[float, float] = (0.0, 0.0)
+        # Pointer position the last dense move started from (the panel centre); reverse mirrors about it
+        self.last_dense_grid_origin: Optional[Tuple[float, float]] = None
 
         # Partial input state (for split letter/color commands)
         self.pending_letter: Optional[List[str]] = None
@@ -239,6 +241,7 @@ class MouseClockCore:
         self.last_letters = []
         self.last_colors = []
         self.last_dense_grid_delta = (0.0, 0.0)
+        self.last_dense_grid_origin = None
         self.pending_letter = None
         self.pending_color = None
         self.pending_shape = None
