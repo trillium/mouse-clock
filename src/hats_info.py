@@ -105,15 +105,16 @@ def _hide():
         _canvas = None
 
 
-def _select(color: str, shape: str):
-    """Move mouse to a shape's current target around the cursor (color ignored).
+def _select_shapes(shapes):
+    """Move mouse to the average of the given shapes' current targets.
 
-    The position is computed from the live mouse position and screen, so it
-    matches what the panel last drew and the panel need not be drawn.
+    One shape goes to its point; two or three go to their average. The position
+    is computed from the live mouse position and screen, so it matches what the
+    panel last drew and the panel need not be drawn.
     """
     rect = ui.main_screen().rect
-    pos = hat_target_position(
-        (rect.x, rect.y, rect.width, rect.height), ctrl.mouse_pos(), shape
+    pos = hat_targets_average(
+        (rect.x, rect.y, rect.width, rect.height), ctrl.mouse_pos(), list(shapes)
     )
     if not pos:
         return False
@@ -121,6 +122,11 @@ def _select(color: str, shape: str):
     if _canvas:
         _canvas.freeze()
     return True
+
+
+def _select(color: str, shape: str):
+    """Move mouse to a shape's current target around the cursor (color ignored)."""
+    return _select_shapes([shape])
 
 
 @mod.action_class
@@ -132,3 +138,7 @@ class Actions:
     def hats_info_hide():
         """Hide the hats info panel"""
         _hide()
+
+    def hats_move_to_shapes(shapes: list):
+        """Move the mouse to the average of one to three hat shapes' current spots"""
+        _select_shapes(shapes[:3])

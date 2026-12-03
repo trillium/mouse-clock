@@ -60,3 +60,31 @@ def test_follows_the_mouse():
 @pytest.mark.parametrize("shape", ["dot", "nope", ""])
 def test_unknown_shape(shape):
     assert hat_target_position(RECT, (960, 540), shape) is None
+
+
+from core.geometry.hats import hat_targets_average
+
+
+def test_average_one_shape_is_its_point():
+    m = (960, 540)
+    assert hat_targets_average(RECT, m, ["fox"]) == hat_target_position(RECT, m, "fox")
+
+
+def test_average_two_shapes_is_midpoint():
+    m = (960, 540)
+    a, b = hat_target_position(RECT, m, "bolt"), hat_target_position(RECT, m, "eye")
+    got = hat_targets_average(RECT, m, ["bolt", "eye"])
+    assert got == pytest.approx(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+
+
+def test_average_three_shapes_weights_repeats():
+    m = (400, 300)
+    w = hat_target_position(RECT, m, "wing")
+    f = hat_target_position(RECT, m, "frame")
+    got = hat_targets_average(RECT, m, ["wing", "wing", "frame"])
+    assert got == pytest.approx(((2 * w[0] + f[0]) / 3, (2 * w[1] + f[1]) / 3))
+
+
+def test_average_unknown_or_empty():
+    assert hat_targets_average(RECT, (960, 540), []) is None
+    assert hat_targets_average(RECT, (960, 540), ["bolt", "dot"]) is None

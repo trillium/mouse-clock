@@ -192,6 +192,12 @@ def hat_shape(match) -> str:
     return match.hat_shape
 
 
+@mod.capture(rule="{user.hat_shape} {user.hat_shape}+")
+def hat_shapes(match) -> list:
+    """Capture two or more hat shape spoken forms in a row"""
+    return list(match)
+
+
 @mod.action_class
 class Actions:
     def clock_ring_show():

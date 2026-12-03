@@ -12,6 +12,8 @@ short for comfortable spacing the ring grows.
 
 import math
 
+from .averaging import average_points
+
 # Slot order, clockwise from the top of the ring.
 HAT_TARGET_SHAPES = (
     "bolt", "cross", "curve", "ex", "eye",
@@ -92,3 +94,16 @@ def hat_target_positions(rect, mouse):
 def hat_target_position(rect, mouse, shape):
     """Absolute (x, y) of a shape's current target, or None if unknown."""
     return hat_target_positions(rect, mouse).get(shape)
+
+
+def hat_targets_average(rect, mouse, shapes):
+    """Average of the current points of one or more shapes (1 shape = its point).
+
+    Layout is computed once for the current mouse, so repeated shapes
+    (wing wing frame) weight that shape twice. Returns None if ``shapes``
+    is empty or contains an unknown shape.
+    """
+    positions = hat_target_positions(rect, mouse)
+    if not shapes or any(s not in positions for s in shapes):
+        return None
+    return average_points([positions[s] for s in shapes])

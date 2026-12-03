@@ -24,6 +24,19 @@ def calculate_mean(values: List[float]) -> float:
     return sum(values) / len(values)
 
 
+def average_points(points: List[Tuple[float, float]]) -> Tuple[float, float]:
+    """
+    Return the mean (x, y) of a list of points (the midpoint for two).
+
+    Uses the same per-coordinate mean the clock letters midpoint targeting
+    uses. An empty list gives (0.0, 0.0).
+    """
+    return (
+        calculate_mean([p[0] for p in points]),
+        calculate_mean([p[1] for p in points]),
+    )
+
+
 def average_clock_angles(number_list: List[int]) -> Tuple[float, float]:
     """
     Average clock hour positions (1-12) and return both hour and degree values.
